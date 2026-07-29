@@ -258,10 +258,10 @@
     </div>
     <div class="fetch-status" id="launchStatus"></div>
 
-    <h1 class="page-title" style="margin-top:32px">2. Cowork 결과를 여기에 붙여넣기</h1>
-    <p class="page-desc">Cowork에서 ⌘V → 전송 후 받은 JSON을 복사해 아래에 붙여넣으면 <b>자동으로 렌더링</b>됩니다. 버튼 누를 필요 없습니다.</p>
+    <h1 class="page-title" style="margin-top:32px">2. 결과 확인</h1>
+    <p class="page-desc">Cowork에서 결과를 <b>복사만 하고 이 탭으로 돌아오면</b> 자동으로 렌더링됩니다. (브라우저가 클립보드 권한을 물으면 한 번만 허용하세요.) 자동으로 안 뜨면 아래에 직접 붙여넣어도 됩니다.</p>
 
-    <textarea id="input" placeholder="여기에 ⌘V — 붙여넣는 즉시 오른쪽에 리포트가 그려집니다"></textarea>
+    <textarea id="input" placeholder="자동으로 안 뜨면 여기에 ⌘V — 붙여넣는 즉시 오른쪽에 리포트가 그려집니다"></textarea>
     <div class="input-actions">
       <button class="btn" id="downloadBtn" disabled>HTML 다운로드</button>
       <button class="btn" id="clearBtn">지우기</button>
@@ -365,6 +365,8 @@
   // URL 입력 → 프롬프트 자동 클립보드 복사 + Cowork 새 탭 오픈
   var launchBtn = document.getElementById("launchBtn");
   var launchStatus = document.getElementById("launchStatus");
+  var awaitingResult = false; // launch 이후 이 탭으로 돌아오면 클립보드 자동 확인
+
   launchBtn.addEventListener("click", function () {
     var url = document.getElementById("brandUrl").value.trim();
     if (!url) {
@@ -378,13 +380,33 @@
     var combined = promptText + "\n\n---\n\n분석할 브랜드 URL: " + url;
     var win = window.open("https://claude.ai/", "_blank");
     navigator.clipboard.writeText(combined).then(function () {
-      launchStatus.textContent = "✓ 프롬프트가 클립보드에 복사됐습니다. 새로 열린 Cowork 탭에서 ⌘V로 붙여넣고 전송한 뒤, 이 탭으로 돌아와 결과를 붙여넣으세요.";
+      launchStatus.textContent = "✓ 프롬프트가 클립보드에 복사됐습니다. Cowork 탭에서 ⌘V → 전송 후, 결과를 복사하고 이 탭으로 돌아오세요 — 자동으로 뜹니다.";
     }).catch(function () {
       launchStatus.textContent = "클립보드 복사에 실패했습니다 — 새로 열린 Cowork 탭에서 가이드의 프롬프트를 직접 복사해 브랜드 URL과 함께 보내주세요.";
       if (!win) launchStatus.textContent += " (팝업이 차단됐다면 브라우저 설정에서 허용해주세요.)";
     });
-    // 돌아왔을 때 바로 붙여넣을 수 있도록 결과 입력창에 포커스 선점
+    awaitingResult = true;
     document.getElementById("input").focus();
+  });
+
+  // 이 탭으로 돌아오면 클립보드를 확인해 JSON이면 자동 렌더링 (붙여넣기 생략)
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState !== "visible" || !awaitingResult) return;
+    if (!navigator.clipboard || !navigator.clipboard.readText) return;
+    navigator.clipboard.readText().then(function (text) {
+      if (!text) return;
+      try {
+        var data = extractJson(text);
+        inputEl.value = text;
+        tryRender(false);
+        awaitingResult = false;
+        launchStatus.textContent = "✓ 클립보드에서 결과를 자동으로 가져와 렌더링했습니다.";
+      } catch (e) {
+        // 클립보드에 JSON이 아직 없거나 다른 내용 — 조용히 무시, 수동 붙여넣기로 계속 가능
+      }
+    }).catch(function () {
+      // 권한 거부/미지원 — 수동 붙여넣기(paste 이벤트)로 계속 동작하므로 별도 처리 없음
+    });
   });
 
   // Modal
